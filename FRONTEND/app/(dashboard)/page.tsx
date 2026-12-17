@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { ordersService } from '@/lib/services/orders.service';
+import { paymentsService } from '@/lib/services/payments.service';
 import { customersService } from '@/lib/services/customers.service';
 import { shopService } from '@/lib/services/shop.service';
 import { formatINR } from '@/lib/shared/calculations/currency';
@@ -19,8 +20,10 @@ import {
   Plus,
   UserPlus,
   Search,
+  CheckCircle2,
+  CreditCard,
 } from 'lucide-react';
-import { Order, Customer, Shop } from '@/lib/shared/types/database';
+import { Order, Customer, Shop, PaymentMode } from '@/lib/shared/types/database';
 
 export default function DashboardPage() {
   const [stats, setStats] = useState<any>(null);
@@ -55,6 +58,10 @@ export default function DashboardPage() {
     title: '',
     orders: [],
   });
+  const [quickPaymentMode, setQuickPaymentMode] = useState<PaymentMode>('cash');
+  const [deliveringOrderId, setDeliveringOrderId] = useState<string | null>(null);
+  const [payingOrderId, setPayingOrderId] = useState<string | null>(null);
+  const [kpiActionError, setKpiActionError] = useState('');
 
   const loadData = async () => {
     try {
@@ -125,11 +132,72 @@ export default function DashboardPage() {
   }, [allOrdersList, selectedDeliveryDate]);
 
   const openKpiModal = (title: string, orders: Order[]) => {
+    setKpiActionError('');
+    setQuickPaymentMode('cash');
     setKpiModalState({
       isOpen: true,
       title,
       orders,
     });
+  };
+
+  const handleMarkDelivered = async (order: Order) => {
+    if (order.status === 'delivered') return;
+    setKpiActionError('');
+    setDeliveringOrderId(order.id);
+    try {
+      const updated = await ordersService.updateStatus(
+        order.id,
+        'delivered',
+        'Marked as delivered from dashboard'
+      );
+      setKpiModalState((prev) => ({
+        ...prev,
+        orders: prev.orders.map((item) =>
+          item.id === order.id ? { ...item, ...updated, status: 'delivered' } : item
+        ),
+      }));
+      await loadData();
+    } catch (err: any) {
+      setKpiActionError(err.message || 'Failed to mark order as delivered');
+    } finally {
+      setDeliveringOrderId(null);
+    }
+  };
+
+  const handleQuickRecordPayment = async (order: Order) => {
+    if ((order.balance_amount || 0) <= 0) return;
+    setKpiActionError('');
+    setPayingOrderId(order.id);
+    try {
+      await paymentsService.record({
+        order_id: order.id,
+        customer_id: order.customer_id,
+        amount: order.balance_amount,
+        payment_date: todayStr,
+        payment_mode: quickPaymentMode,
+        notes: 'Full balance recorded from dashboard',
+      });
+      const refreshed = await ordersService.getById(order.id);
+      setKpiModalState((prev) => ({
+        ...prev,
+        orders: prev.orders.map((item) =>
+          item.id === order.id
+            ? refreshed || {
+                ...item,
+                paid_amount: item.net_amount,
+                balance_amount: 0,
+                payment_status: 'paid',
+              }
+            : item
+        ),
+      }));
+      await loadData();
+    } catch (err: any) {
+      setKpiActionError(err.message || 'Failed to record payment');
+    } finally {
+      setPayingOrderId(null);
+    }
   };
 
   if (!stats) {
@@ -549,36 +617,117 @@ export default function DashboardPage() {
       {/* Modal 3: KPI Details Modal */}
       <Modal
         isOpen={kpiModalState.isOpen}
-        onClose={() => setKpiModalState({ ...kpiModalState, isOpen: false })}
+        onClose={() => { setKpiActionError(''); setKpiModalState({ ...kpiModalState, isOpen: false }); }}
         title={kpiModalState.title}
-        maxWidth="lg"
+        maxWidth="2xl"
       >
         <div className="space-y-3">
-          <div className="text-xs text-stone-500">
-            Total {kpiModalState.orders.length} order{kpiModalState.orders.length === 1 ? '' : 's'}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs text-stone-500">
+              Total {kpiModalState.orders.length} order{kpiModalState.orders.length === 1 ? '' : 's'}
+            </div>
+
+            {kpiModalState.orders.some((o) => (o.balance_amount || 0) > 0) && (
+              <div className="flex items-center gap-1.5 text-xs">
+                <label className="text-stone-500">Payment Mode:</label>
+                <select
+                  value={quickPaymentMode}
+                  onChange={(e) => setQuickPaymentMode(e.target.value as PaymentMode)}
+                  className="h-7 px-2 border border-stone-200 rounded bg-white text-stone-700 text-xs focus:outline-none focus:border-stone-400"
+                >
+                  <option value="cash">Cash</option>
+                  <option value="upi">UPI</option>
+                  <option value="card">Card</option>
+                  <option value="bank_transfer">Bank Transfer</option>
+                </select>
+              </div>
+            )}
           </div>
+
+          {kpiActionError && (
+            <div className="p-2.5 bg-rose-50 border border-rose-200 rounded text-xs text-rose-800">
+              {kpiActionError}
+            </div>
+          )}
 
           <div className="max-h-96 overflow-y-auto divide-y divide-stone-100">
             {kpiModalState.orders.length === 0 ? (
               <div className="py-6 text-center text-xs text-stone-500">No orders to display.</div>
             ) : (
-              kpiModalState.orders.map((o) => (
-                <div key={o.id} className="py-2.5 flex items-center justify-between gap-2">
-                  <div>
-                    <div className="text-sm font-medium text-stone-900">
-                      {o.customer?.name} <span className="text-xs font-mono text-stone-400">({o.order_number})</span>
+              kpiModalState.orders.map((o) => {
+                const isDelivered = o.status === 'delivered';
+                const isPaid = (o.balance_amount || 0) <= 0;
+
+                return (
+                  <div
+                    key={o.id}
+                    className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                  >
+                    <div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-sm font-medium text-stone-900">
+                          {o.customer?.name}
+                        </span>
+                        <span className="text-xs font-mono text-stone-400">({o.order_number})</span>
+                        <Badge variant={isDelivered ? 'emerald' : 'amber'}>
+                          {ORDER_STATUS_MAP[o.status]?.labelEn || o.status}
+                        </Badge>
+                      </div>
+                      <div className="text-xs text-stone-500 mt-0.5">
+                        Delivery:{' '}
+                        {new Date(o.delivery_date).toLocaleDateString('en-IN', {
+                          day: 'numeric',
+                          month: 'short',
+                        })}{' '}
+                        &bull; Due:{' '}
+                        <span className={`font-mono font-medium ${isPaid ? 'text-emerald-700' : 'text-rose-700'}`}>
+                          {formatINR(o.balance_amount)}
+                        </span>
+                      </div>
                     </div>
-                    <div className="text-xs text-stone-500">
-                      Delivery: {new Date(o.delivery_date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} • Due: {formatINR(o.balance_amount)}
+
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                      <Button
+                        type="button"
+                        variant={isDelivered ? 'secondary' : 'outline'}
+                        size="sm"
+                        disabled={isDelivered || deliveringOrderId === o.id}
+                        isLoading={deliveringOrderId === o.id}
+                        onClick={() => handleMarkDelivered(o)}
+                        className={`h-7 px-2.5 text-xs ${
+                          isDelivered
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200 opacity-100'
+                            : 'border-stone-300 text-stone-800 hover:bg-stone-50'
+                        }`}
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>{isDelivered ? 'Delivered' : 'Mark Delivered'}</span>
+                      </Button>
+
+                      <Button
+                        type="button"
+                        variant={isPaid ? 'secondary' : 'primary'}
+                        size="sm"
+                        disabled={isPaid || payingOrderId === o.id}
+                        isLoading={payingOrderId === o.id}
+                        onClick={() => handleQuickRecordPayment(o)}
+                        className={`h-7 px-2.5 text-xs ${
+                          isPaid ? 'bg-emerald-50 text-emerald-700 border-emerald-200 opacity-100' : ''
+                        }`}
+                      >
+                        <CreditCard className="w-3.5 h-3.5" />
+                        <span>{isPaid ? 'Paid' : 'Record Payment'}</span>
+                      </Button>
+
+                      <Link href={`/orders/${o.id}`}>
+                        <Button variant="secondary" size="sm" className="h-7 px-2.5 text-xs">
+                          View
+                        </Button>
+                      </Link>
                     </div>
                   </div>
-                  <Link href={`/orders/${o.id}`}>
-                    <Button variant="secondary" size="sm" className="h-7 text-xs">
-                      View
-                    </Button>
-                  </Link>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         </div>
