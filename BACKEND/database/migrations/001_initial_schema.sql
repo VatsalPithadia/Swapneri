@@ -49,9 +49,14 @@ CREATE TABLE IF NOT EXISTS public.customers (
     deleted_at TIMESTAMPTZ DEFAULT NULL
 );
 
--- Phone must be unique per shop among active (non-deleted) customers
-CREATE UNIQUE INDEX IF NOT EXISTS idx_customers_shop_phone_unique 
+-- Phone can be shared across different customers (e.g., family members),
+-- but the same (name + phone) pair must be unique per shop among active customers.
+CREATE INDEX IF NOT EXISTS idx_customers_shop_phone 
 ON public.customers (shop_id, phone) 
+WHERE deleted_at IS NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_customers_shop_name_phone_unique 
+ON public.customers (shop_id, LOWER(TRIM(name)), TRIM(phone)) 
 WHERE deleted_at IS NULL;
 
 CREATE INDEX IF NOT EXISTS idx_customers_shop_name 

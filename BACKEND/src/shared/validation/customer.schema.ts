@@ -35,3 +35,36 @@ export const customerSchema = z.object({
 });
 
 export type CustomerFormData = z.infer<typeof customerSchema>;
+
+export function normalizeCustomerName(name: string): string {
+  return name.trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+export function normalizeCustomerPhone(phone: string): string {
+  const digits = phone.replace(/\D/g, '');
+  if (digits.length > 10 && (digits.startsWith('91') || digits.startsWith('0'))) {
+    return digits.slice(-10);
+  }
+  return digits || phone.trim();
+}
+
+export function findDuplicateCustomer<
+  T extends { id?: string; name: string; phone: string; deleted_at?: string | null }
+>(
+  candidate: { id?: string; name: string; phone: string },
+  existingCustomers: T[]
+): T | undefined {
+  const targetName = normalizeCustomerName(candidate.name);
+  const targetPhone = normalizeCustomerPhone(candidate.phone);
+
+  if (!targetName || !targetPhone) return undefined;
+
+  return existingCustomers.find((existing) => {
+    if (existing.deleted_at) return false;
+    if (candidate.id && existing.id === candidate.id) return false;
+    return (
+      normalizeCustomerName(existing.name) === targetName &&
+      normalizeCustomerPhone(existing.phone) === targetPhone
+    );
+  });
+}

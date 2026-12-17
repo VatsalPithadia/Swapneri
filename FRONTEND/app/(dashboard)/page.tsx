@@ -195,7 +195,7 @@ export default function DashboardPage() {
             type="button"
             variant="secondary"
             size="sm"
-            onClick={() => setIsCustomerModalOpen(true)}
+            onClick={() => { setCustomerError(''); setIsCustomerModalOpen(true); }}
             className="font-medium"
           >
             <UserPlus className="w-3.5 h-3.5" />
@@ -407,7 +407,7 @@ export default function DashboardPage() {
             variant="outline"
             className="w-full mt-3 text-xs"
             size="sm"
-            onClick={() => setIsCustomerModalOpen(true)}
+            onClick={() => { setCustomerError(''); setIsCustomerModalOpen(true); }}
           >
             <UserPlus className="w-3.5 h-3.5" />
             <span>Add New Customer</span>
@@ -587,7 +587,7 @@ export default function DashboardPage() {
       {/* Modal 4: Add Customer */}
       <Modal
         isOpen={isCustomerModalOpen}
-        onClose={() => setIsCustomerModalOpen(false)}
+        onClose={() => { setCustomerError(''); setIsCustomerModalOpen(false); }}
         title="Add Customer"
       >
         <form onSubmit={handleCreateCustomer} className="space-y-3">

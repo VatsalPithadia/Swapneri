@@ -23,6 +23,7 @@ import {
 } from '../shared/types/database';
 import { computeOrderFinancials } from '../shared/calculations/currency';
 import { WOMEN_GARMENTS } from '../shared/constants/garments';
+import { findDuplicateCustomer } from '../shared/validation/customer.schema';
 
 const DEMO_STORAGE_KEY = 'swapneri_boutique_live_v1';
 
@@ -162,10 +163,35 @@ class DemoStore {
     const isEdit = Boolean(customerData.id);
     const existingIndex = isEdit ? this.state.customers.findIndex((c) => c.id === customerData.id) : -1;
 
+    const cleanName =
+      customerData.name !== undefined
+        ? customerData.name.trim().replace(/\s+/g, ' ')
+        : existingIndex >= 0
+          ? this.state.customers[existingIndex].name
+          : 'New Customer';
+    const cleanPhone =
+      customerData.phone !== undefined
+        ? customerData.phone.trim()
+        : existingIndex >= 0
+          ? this.state.customers[existingIndex].phone
+          : '';
+
+    const duplicate = findDuplicateCustomer(
+      { id: customerData.id, name: cleanName, phone: cleanPhone },
+      this.state.customers
+    );
+    if (duplicate) {
+      throw new Error(
+        `Customer "${cleanName}" with mobile number ${cleanPhone} already exists.`
+      );
+    }
+
     if (isEdit && existingIndex >= 0) {
       const updated: Customer = {
         ...this.state.customers[existingIndex],
         ...customerData,
+        name: cleanName,
+        phone: cleanPhone,
         updated_at: new Date().toISOString(),
       };
       this.state.customers[existingIndex] = updated;
@@ -173,10 +199,10 @@ class DemoStore {
       return updated;
     } else {
       const created: Customer = {
-        id: customerData.id || `cust-${Date.now()}`,
+        id: customerData.id || `cust-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         shop_id: DEFAULT_SHOP_ID,
-        name: customerData.name || 'New Customer',
-        phone: customerData.phone || '',
+        name: cleanName,
+        phone: cleanPhone,
         alternate_phone: customerData.alternate_phone || null,
         address: customerData.address || null,
         birthday: customerData.birthday || null,

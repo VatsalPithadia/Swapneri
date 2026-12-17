@@ -88,8 +88,14 @@ CREATE TRIGGER trg_customers_shop_id
 BEFORE INSERT ON public.customers
 FOR EACH ROW EXECUTE FUNCTION public.set_shop_id();
 
+DROP INDEX IF EXISTS public.idx_customers_shop_phone_unique;
+
 CREATE INDEX IF NOT EXISTS idx_customers_shop_phone 
 ON public.customers (shop_id, phone) 
+WHERE deleted_at IS NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_customers_shop_name_phone_unique 
+ON public.customers (shop_id, LOWER(TRIM(name)), TRIM(phone)) 
 WHERE deleted_at IS NULL;
 
 CREATE INDEX IF NOT EXISTS idx_customers_shop_name 

@@ -322,7 +322,7 @@ function NewOrderContent() {
           <Button
             type="button"
             variant="outline"
-            onClick={() => setIsCustomerModalOpen(true)}
+            onClick={() => { setCustModalError(''); setIsCustomerModalOpen(true); }}
             className="h-10 text-xs font-medium shrink-0"
           >
             <UserPlus className="w-3.5 h-3.5" />
@@ -560,7 +560,7 @@ function NewOrderContent() {
       {/* Quick Add Customer Modal */}
       <Modal
         isOpen={isCustomerModalOpen}
-        onClose={() => setIsCustomerModalOpen(false)}
+        onClose={() => { setCustModalError(''); setIsCustomerModalOpen(false); }}
         title="Add Customer"
       >
         <form onSubmit={handleCreateCustomerInline} className="space-y-3">

@@ -108,7 +108,7 @@ export default function CustomersPage() {
           </p>
         </div>
 
-        <Button variant="primary" onClick={() => setIsModalOpen(true)}>
+        <Button variant="primary" onClick={() => { setErrorMsg(''); setIsModalOpen(true); }}>
           <UserPlus className="w-4 h-4" />
           <span>Add New Customer</span>
         </Button>
@@ -138,7 +138,7 @@ export default function CustomersPage() {
               ? `No customer matches "${search}". Try searching with a different name or number.`
               : 'Add your first boutique customer to start recording body measurements and orders.'}
           </p>
-          <Button variant="primary" size="sm" onClick={() => setIsModalOpen(true)}>
+          <Button variant="primary" size="sm" onClick={() => { setErrorMsg(''); setIsModalOpen(true); }}>
             <UserPlus className="w-4 h-4" />
             <span>Add Customer</span>
           </Button>
@@ -304,7 +304,7 @@ export default function CustomersPage() {
       {/* Add Customer Modal */}
       <Modal
         isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
+        onClose={() => { setErrorMsg(''); setIsModalOpen(false); }}
         title="Add Customer"
       >
         <form onSubmit={handleCreateCustomer} className="space-y-3">
